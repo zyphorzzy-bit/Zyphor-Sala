@@ -11,7 +11,6 @@ client.on("messageCreate",async m=>{
  if(command==="!saldo"){const u=db.user(m.author.id);return m.reply(require("./panels").balance(u))}
  if(command==="!painel"||command==="!painel owner"){if(m.author.id!==c.ownerId)return m.reply("Apenas o proprietário global pode abrir o Owner Panel.");return m.reply({...require("./panels").owner()})}
  if(command==="!c"||command==="!c gl"){
-  const mode=command==="!c gl"?"4x4":"4x4";
   // !c gl = Gelo Infinito; !c = 4x4
   const selectedMode=command==="!c gl"?"gelo_infinito":"4x4";
   if(db.user(m.author.id).credits<1)return m.reply("Saldo insuficiente. Use **!saldo** para consultar seus créditos.");
