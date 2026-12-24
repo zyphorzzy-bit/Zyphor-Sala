@@ -70,10 +70,10 @@ async function handle(i){
   if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
   const guildId=i.customId.slice("own:publish:channel:".length),channelId=i.values[0],g=i.client.guilds.cache.get(guildId),ch=await i.client.channels.fetch(channelId).catch(()=>null);
   if(!g||!ch||ch.guildId!==guildId||!ch.isTextBased())return i.reply({content:"Servidor ou canal inválido.",flags:eph});
-  try{await ch.send(panels.buy(db.get().global.roomPriceCents));db.update(s=>{s.global.salesPanelGuildId=guildId;s.global.salesPanelChannelId=channelId});return i.reply({content:"Painel de vendas publicado em <#"+channelId+"> no servidor **"+g.name+"**.",flags:eph})}catch(e){return i.reply({content:"Não consegui publicar. Confira se o bot tem permissão de ver o canal e enviar mensagens.",flags:eph})}
+  try{const sent=await ch.send(panels.buy(db.get().global.roomPriceCents));db.update(s=>{s.global.salesPanelGuildId=guildId;s.global.salesPanelChannelId=channelId;s.global.salesPanelMessageId=sent.id});return i.reply({content:"Painel de vendas publicado em <#"+channelId+"> no servidor **"+g.name+"**.",flags:eph})}catch(e){return i.reply({content:"Não consegui publicar. Confira se o bot tem permissão de ver o canal e enviar mensagens.",flags:eph})}
  }
  if(i.isStringSelectMenu()&&i.customId==="buy:qty"){
-  const q=Number(i.values[0]);if(![1,5,10,15,20,30].includes(q))return i.reply({content:"Quantidade inválida.",flags:eph});
+  const q=Number(i.values[0]),total=q*db.get().global.roomPriceCents;if(!Number.isInteger(q)||q<1||total<100||total>300000)return i.reply({content:"Quantidade inválida para o preço atual.",flags:eph});
   await i.deferReply({flags:eph});try{const {charge}=await pay.createCharge(i.user.id,q,db.get().global.roomPriceCents),pix=charge.pix_copy_paste||charge.qr_code||"Código PIX não retornado";return i.editReply("Cobrança criada • "+utils.money(q*db.get().global.roomPriceCents)+"\nPIX copia e cola:\n"+pix)}catch(e){return i.editReply("Não foi possível criar o PIX: "+e.message)}
  }
  if(i.isButton()&&i.customId.startsWith("own:")){
@@ -95,7 +95,9 @@ async function handle(i){
   const raw=i.fields.getTextInputValue("price").trim().replace(",", "."),value=Number(raw),cents=Math.round(value*100);
   if(!Number.isFinite(value)||!Number.isInteger(cents)||cents<1||cents>300000)return i.reply({content:"Preço inválido. Informe de R$ 0,01 a R$ 3.000,00.",flags:eph});
   db.update(s=>{s.global.roomPriceCents=cents});
-  return i.reply({content:"Preço atualizado: "+utils.money(cents)+" por sala.\\nA4therPay exige cobrança mínima de R$ 1,00; por isso a loja ajusta automaticamente a quantidade mínima do pacote.",flags:eph});
+  const cfg=db.get().global;
+  if(cfg.salesPanelChannelId&&cfg.salesPanelMessageId){const ch=await i.client.channels.fetch(cfg.salesPanelChannelId).catch(()=>null);const msg=ch?.isTextBased()?await ch.messages.fetch(cfg.salesPanelMessageId).catch(()=>null):null;if(msg)await msg.edit(panels.buy(cents)).catch(()=>{});}
+  return i.reply({content:"Preço atualizado: "+utils.money(cents)+" por sala. A loja publicada foi atualizada automaticamente. A4therPay exige cobrança mínima de R$ 1,00; a quantidade mínima do pacote é ajustada.",flags:eph});
  }
  if(i.isButton()&&i.customId==="cfg:channels")return i.reply({content:"Configure canais usando /config.",flags:eph});
  if(i.isButton()&&i.customId==="cfg:managers")return i.reply({content:"Gerentes ainda precisam ser configurados pelo módulo de equipe.",flags:eph});
