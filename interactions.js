@@ -16,7 +16,7 @@ async function handle(i){
  if(i.isStringSelectMenu()&&i.customId==="room:mode"){
   const mode=i.values[0];if(!["gelo_infinito","4x4"].includes(mode))return i.reply({content:"Modo inválido.",flags:eph});
   const m=new ModalBuilder().setCustomId("room:create:"+mode).setTitle("Criar sala");
-  m.addComponents(modalText("password","Senha da sala","","4 a 12 caracteres"),modalText("delay","Atraso para iniciar (1–10 minutos)","3"));
+  const prefs=db.user(i.user.id);m.addComponents(modalText("password","Senha da sala",prefs.fixedPassword||"","4 a 12 caracteres"),modalText("delay","Tempo até iniciar (1–10 minutos)",String(prefs.startDelayMinutes||3)));
   return i.showModal(m);
  }
  if(i.isModalSubmit()&&i.customId.startsWith("room:create:")){
@@ -29,7 +29,7 @@ async function handle(i){
   try{
    const data=await nix.createRoom({mode,password,delay}),r=data.room||data,id=r.session_id||r.room_id||r.id;
    if(!id)throw Error("Resposta da Nix sem identificador de sala.");
-   db.update(s=>{const a=s.users[i.user.id]||(s.users[i.user.id]={credits:0,purchased:0,used:0});if(a.credits<1)throw Error("Crédito indisponível.");a.credits--;a.used++;s.rooms[id]={id,ownerId:i.user.id,mode,guildId:i.guildId,status:"created",confirmations:[],createdAt:Date.now()}});
+   db.update(s=>{const a=s.users[i.user.id]||(s.users[i.user.id]={credits:0,purchased:0,used:0,fixedPassword:"",startDelayMinutes:3});if(a.credits<1)throw Error("Crédito indisponível.");a.credits--;a.used++;a.fixedPassword=password;a.startDelayMinutes=delay;s.rooms[id]={id,ownerId:i.user.id,mode,guildId:i.guildId,status:"created",confirmations:[],createdAt:Date.now()}});
    const chId=db.guild(i.guildId).roomChannelId,ch=chId?await i.guild.channels.fetch(chId).catch(()=>null):i.channel;
    db.update(s=>{if(s.rooms[id])s.rooms[id].password=r.password||password});
    if(ch?.isTextBased())await ch.send({embeds:[new EmbedBuilder().setColor(0x25292e).setTitle("ZYPhor Salas • Sala criada").setDescription("Criador: <@"+i.user.id+">\nModo: "+(mode==="gelo_infinito"?"1x1 • Gelo Infinito":"4x4")+"\nID: ||"+id+"||\n\nO painel de controle foi enviado em mensagem privada ao criador.")]});
@@ -99,6 +99,17 @@ async function handle(i){
   const guildId=i.customId.slice("own:publish:channel:".length),channelId=i.values[0],g=i.client.guilds.cache.get(guildId),ch=await i.client.channels.fetch(channelId).catch(()=>null);
   if(!g||!ch||ch.guildId!==guildId||!ch.isTextBased())return i.reply({content:"Servidor ou canal inválido.",flags:eph});
   try{const sent=await ch.send(panels.buy(db.get().global.roomPriceCents));db.update(s=>{s.global.salesPanelGuildId=guildId;s.global.salesPanelChannelId=channelId;s.global.salesPanelMessageId=sent.id});return i.reply({content:"Painel de vendas publicado em <#"+channelId+"> no servidor **"+g.name+"**.",flags:eph})}catch(e){return i.reply({content:"Não consegui publicar. Confira se o bot tem permissão de ver o canal e enviar mensagens.",flags:eph})}
+ }
+ if(i.isButton()&&i.customId==="buy:settings"){
+  const u=db.user(i.user.id),m=new ModalBuilder().setCustomId("buy:settings").setTitle("Configurar minhas salas");
+  m.addComponents(modalText("password","Senha fixa (4–12 caracteres)",u.fixedPassword||"","Aplicada como padrão nas suas salas"),modalText("delay","Tempo até iniciar (1–10 minutos)",String(u.startDelayMinutes||3),"Tempo de início em minutos"));
+  return i.showModal(m);
+ }
+ if(i.isModalSubmit()&&i.customId==="buy:settings"){
+  const password=i.fields.getTextInputValue("password").trim(),delay=Number(i.fields.getTextInputValue("delay"));
+  if(password.length<4||password.length>12||!Number.isInteger(delay)||delay<1||delay>10)return i.reply({content:"Senha inválida ou tempo fora do intervalo de 1 a 10 minutos.",flags:eph});
+  db.update(s=>{const u=s.users[i.user.id]||(s.users[i.user.id]={credits:0,purchased:0,used:0});u.fixedPassword=password;u.startDelayMinutes=delay});
+  return i.reply({content:"Suas configurações pessoais foram salvas. Elas serão usadas como padrão ao criar salas.",flags:eph});
  }
  if(i.isStringSelectMenu()&&i.customId==="buy:qty"){
   const q=Number(i.values[0]),total=q*db.get().global.roomPriceCents;if(!Number.isInteger(q)||q<1||total<100||total>300000)return i.reply({content:"Quantidade inválida para o preço atual.",flags:eph});
