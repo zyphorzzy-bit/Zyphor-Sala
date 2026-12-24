@@ -55,7 +55,7 @@ function buy(priceCents=100){
  ]};
 }
 function room(r){
- const mode=r.mode==="gelo_infinito"?"1x1 • Gelo Infinito":"4x4";
+ const cfg=db.get().global.modes||{},mode=cfg[r.mode]?.name||r.mode||"Modo não identificado";
  return {embeds:[panel(title("sala","Painel da sua sala"),"Sala criada com sucesso! Aqui estão os dados e controles disponíveis para o criador.\n"+line,"ZYPhor Salas • Painel privado").addFields(
  {name:title("modo","MODO DE JOGO"),value:"**"+mode+"**",inline:true},
  {name:title("estatstica","STATUS"),value:r.status==="started"?"**Iniciada**":"**Aguardando início**",inline:true},
