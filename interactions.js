@@ -1,19 +1,91 @@
 "use strict";
 const {MessageFlags,ModalBuilder,TextInputBuilder,TextInputStyle,ActionRowBuilder,EmbedBuilder,StringSelectMenuBuilder,ButtonBuilder,ButtonStyle}=require("discord.js");
 const db=require("./storage"),nix=require("./nix"),pay=require("./payments"),panels=require("./panels"),c=require("./config"),utils=require("./utils");
+const eph=MessageFlags.Ephemeral;
+function modalText(id,label,value,placeholder){return new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(TextInputStyle.Short).setRequired(true).setValue(value||"").setPlaceholder(placeholder||""))}
 async function handle(i){
  if(i.isChatInputCommand()){
-  if(i.commandName==="saldo"){const x=db.user(i.user.id);return i.reply({content:"Comprados: "+x.purchased+" • Usados: "+x.used+" • Disponíveis: "+x.credits,flags:MessageFlags.Ephemeral})}
-  if(i.commandName==="painel-owner"){if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:MessageFlags.Ephemeral});return i.reply({...panels.owner(),flags:MessageFlags.Ephemeral})}
-  if(i.commandName==="criar"){if(db.user(i.user.id).credits<1)return i.reply({content:"Saldo insuficiente. Consulte /saldo.",flags:MessageFlags.Ephemeral});return i.reply({content:"Selecione o modo da sala:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("room:mode").setPlaceholder("Modo").addOptions([{label:"1x1 • Gelo infinito",value:"gelo_inf"},{label:"1x1 • AP normal",value:"ap_padrao"},{label:"4x4 • BR padrão",value:"br_padrao"}]))],flags:MessageFlags.Ephemeral})}
+  if(i.commandName==="saldo"){const x=db.user(i.user.id);return i.reply({content:"Comprados: "+x.purchased+" • Usados: "+x.used+" • Disponíveis: "+x.credits,flags:eph})}
+  if(i.commandName==="painel-owner"){if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});return i.reply({...panels.owner(),flags:eph})}
+  if(i.commandName==="criar"){
+   if(!i.guildId)return i.reply({content:"Use em um servidor.",flags:eph});
+   if(db.user(i.user.id).credits<1)return i.reply({content:"Saldo insuficiente. Consulte /saldo.",flags:eph});
+   return i.reply({content:"Selecione o modo da sala:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("room:mode").setPlaceholder("Modo").addOptions([{label:"1x1 • Gelo Infinito",value:"gelo_infinito"},{label:"4x4",value:"4x4"}]))],flags:eph});
+  }
  }
- if(i.isStringSelectMenu()&&i.customId==="room:mode"){const m=new ModalBuilder().setCustomId("room:create:"+i.values[0]).setTitle("Criar sala");m.addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("password").setLabel("Senha da sala").setStyle(TextInputStyle.Short).setRequired(true).setMinLength(4).setMaxLength(12)),new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("delay").setLabel("Atraso (segundos)").setStyle(TextInputStyle.Short).setRequired(true).setValue("3").setMaxLength(2)));return i.showModal(m)}
- if(i.isModalSubmit()&&i.customId.startsWith("room:create:")){const mode=i.customId.split(":")[2],password=i.fields.getTextInputValue("password"),delay=Number(i.fields.getTextInputValue("delay"));if(!Number.isInteger(delay)||delay<1||delay>(mode==="br_padrao"?20:10))return i.reply({content:"Atraso inválido.",flags:MessageFlags.Ephemeral});if(db.user(i.user.id).credits<1)return i.reply({content:"Saldo insuficiente.",flags:MessageFlags.Ephemeral});await i.deferReply({flags:MessageFlags.Ephemeral});try{const data=await nix.createRoom({mode,password,delay}),r=data.room||data,id=r.session_id||r.room_id||r.id;if(!id)throw Error("Resposta da Nix sem identificador de sala.");db.update(s=>{const a=s.users[i.user.id];if(!a||a.credits<1)throw Error("Crédito indisponível.");a.credits--;a.used++;s.rooms[id]={id,ownerId:i.user.id,mode,guildId:i.guildId,status:"created",confirmations:[],createdAt:Date.now()}});const chId=db.guild(i.guildId).roomChannelId,ch=chId?await i.guild.channels.fetch(chId).catch(()=>null):i.channel;if(ch?.isTextBased())await ch.send({embeds:[new EmbedBuilder().setColor(0x25292e).setTitle("ZYPhor Salas • Sala criada").setDescription("Criador: <@"+i.user.id+">\nModo: "+mode+"\nID: "+id+"\nSenha: "+(r.password||password))],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("room:go:"+id).setLabel("GO").setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId("room:gg:"+id).setLabel("GG").setStyle(ButtonStyle.Secondary),new ButtonBuilder().setCustomId("room:g:"+id).setLabel("G").setStyle(ButtonStyle.Secondary),new ButtonBuilder().setCustomId("room:kick:"+id).setLabel("Expulsar").setStyle(ButtonStyle.Danger))]});return i.editReply("Sala criada! ID: "+id+" • Senha: "+(r.password||password))}catch(e){console.error("[Nix]",e);return i.editReply("Falha ao criar sala: "+e.message)}}
- if(i.isButton()&&i.customId.startsWith("room:")){const parts=i.customId.split(":"),action=parts[1],id=parts.slice(2).join(":"),r=db.get().rooms[id];if(!r)return i.reply({content:"Sala não encontrada.",flags:MessageFlags.Ephemeral});if(action==="kick"){if(i.user.id!==r.ownerId)return i.reply({content:"Somente quem criou a sala pode expulsar.",flags:MessageFlags.Ephemeral});const modal=new ModalBuilder().setCustomId("room:kick:"+id).setTitle("Expulsar jogador");modal.addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("uid").setLabel("ID do jogador").setStyle(TextInputStyle.Short).setRequired(true)));return i.showModal(modal)}if(["go","gg","g"].includes(action)){if(r.status==="started")return i.reply({content:"A sala já foi iniciada.",flags:MessageFlags.Ephemeral});db.update(s=>{const x=s.rooms[id];if(!x.confirmations.includes(i.user.id))x.confirmations.push(i.user.id)});const count=db.get().rooms[id].confirmations.length;if(count>=2){await i.deferReply({flags:MessageFlags.Ephemeral});try{await nix.start(id);db.update(s=>{s.rooms[id].status="started"});return i.editReply("Duas confirmações recebidas. Sala iniciada pela Nix.")}catch(e){return i.editReply("Confirmações registradas, mas a Nix não iniciou a sala: "+e.message)}}return i.reply({content:"Confirmação registrada ("+count+"/2).",flags:MessageFlags.Ephemeral})}}
- if(i.isModalSubmit()&&i.customId.startsWith("room:kick:")){const id=i.customId.slice("room:kick:".length),r=db.get().rooms[id];if(!r||i.user.id!==r.ownerId)return i.reply({content:"Somente o criador da sala pode expulsar.",flags:MessageFlags.Ephemeral});const uid=i.fields.getTextInputValue("uid").trim();await i.deferReply({flags:MessageFlags.Ephemeral});try{await nix.kick(id,uid);return i.editReply("Solicitação de expulsão enviada à Nix para o jogador "+uid+".")}catch(e){return i.editReply("A Nix recusou a expulsão: "+e.message)}}
- if(i.isStringSelectMenu()&&i.customId==="buy:qty"){const q=Number(i.values[0]);if(![1,5,10,15,20,30].includes(q))return i.reply({content:"Quantidade inválida.",flags:MessageFlags.Ephemeral});await i.deferReply({flags:MessageFlags.Ephemeral});try{const {charge}=await pay.createCharge(i.user.id,q,db.get().global.roomPriceCents),pix=charge.pix_copy_paste||charge.qr_code||"Código PIX não retornado";return i.editReply("Cobrança criada • "+utils.money(q*db.get().global.roomPriceCents)+"\nPIX copia e cola:\n"+pix)}catch(e){return i.editReply("Não foi possível criar o PIX: "+e.message)}}
- if(i.isButton()&&i.customId.startsWith("own:")){if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:MessageFlags.Ephemeral});if(i.customId==="own:sales"){const a=Object.values(db.get().purchases);return i.reply({content:"Cobranças: "+a.length+" • Pagas: "+a.filter(x=>x.status==="paid").length,flags:MessageFlags.Ephemeral})}return i.reply({content:"Esta ação ainda não foi implementada. Nenhuma alteração foi feita.",flags:MessageFlags.Ephemeral})}
- if(i.isButton()&&i.customId==="cfg:channels")return i.reply({content:"Configure canais usando /config.",flags:MessageFlags.Ephemeral});
- if(i.isButton()&&i.customId==="cfg:managers")return i.reply({content:"Gerentes ainda não estão implementados.",flags:MessageFlags.Ephemeral});
+ if(i.isStringSelectMenu()&&i.customId==="room:mode"){
+  const mode=i.values[0];if(!["gelo_infinito","4x4"].includes(mode))return i.reply({content:"Modo inválido.",flags:eph});
+  const m=new ModalBuilder().setCustomId("room:create:"+mode).setTitle("Criar sala");
+  m.addComponents(modalText("password","Senha da sala","","4 a 12 caracteres"),modalText("delay","Atraso para iniciar (1–10 segundos)","3"));
+  return i.showModal(m);
+ }
+ if(i.isModalSubmit()&&i.customId.startsWith("room:create:")){
+  const mode=i.customId.slice("room:create:".length),password=i.fields.getTextInputValue("password").trim(),delay=Number(i.fields.getTextInputValue("delay"));
+  if(!["gelo_infinito","4x4"].includes(mode))return i.reply({content:"Modo inválido.",flags:eph});
+  if(password.length<4||password.length>12)return i.reply({content:"A senha deve ter entre 4 e 12 caracteres.",flags:eph});
+  if(!Number.isInteger(delay)||delay<1||delay>10)return i.reply({content:"Atraso inválido. Use de 1 a 10 segundos.",flags:eph});
+  if(db.user(i.user.id).credits<1)return i.reply({content:"Saldo insuficiente.",flags:eph});
+  await i.deferReply({flags:eph});
+  try{
+   const data=await nix.createRoom({mode,password,delay}),r=data.room||data,id=r.session_id||r.room_id||r.id;
+   if(!id)throw Error("Resposta da Nix sem identificador de sala.");
+   db.update(s=>{const a=s.users[i.user.id]||(s.users[i.user.id]={credits:0,purchased:0,used:0});if(a.credits<1)throw Error("Crédito indisponível.");a.credits--;a.used++;s.rooms[id]={id,ownerId:i.user.id,mode,guildId:i.guildId,status:"created",confirmations:[],createdAt:Date.now()}});
+   const chId=db.guild(i.guildId).roomChannelId,ch=chId?await i.guild.channels.fetch(chId).catch(()=>null):i.channel;
+   if(ch?.isTextBased())await ch.send({embeds:[new EmbedBuilder().setColor(0x25292e).setTitle("ZYPhor Salas • Sala criada").setDescription("Criador: <@"+i.user.id+">\nModo: "+(mode==="gelo_infinito"?"1x1 • Gelo Infinito":"4x4")+"\nID: "+id+"\nSenha: "+(r.password||password)+"\n\nOs participantes devem confirmar para iniciar.")],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("room:go:"+id).setLabel("GO").setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId("room:gg:"+id).setLabel("GG").setStyle(ButtonStyle.Secondary),new ButtonBuilder().setCustomId("room:g:"+id).setLabel("G").setStyle(ButtonStyle.Secondary),new ButtonBuilder().setCustomId("room:kick:"+id).setLabel("Expulsar").setStyle(ButtonStyle.Danger))]});
+   await utils.log(i.client,i.guildId,"Sala "+id+" criada por "+i.user.tag+" ("+mode+").");
+   return i.editReply("Sala criada! ID: "+id+" • Senha: "+(r.password||password));
+  }catch(e){console.error("[Nix]",e);return i.editReply("Falha ao criar sala: "+e.message)}
+ }
+ if(i.isButton()&&i.customId.startsWith("room:")){
+  const parts=i.customId.split(":"),action=parts[1],id=parts.slice(2).join(":"),r=db.get().rooms[id];
+  if(!r)return i.reply({content:"Sala não encontrada.",flags:eph});
+  if(action==="kick"){
+   if(i.user.id!==r.ownerId)return i.reply({content:"Somente quem criou a sala pode expulsar.",flags:eph});
+   const m=new ModalBuilder().setCustomId("room:kick:"+id).setTitle("Expulsar jogador");m.addComponents(modalText("uid","ID do jogador",""));return i.showModal(m);
+  }
+  if(["go","gg","g"].includes(action)){
+   if(r.status==="started")return i.reply({content:"A sala já foi iniciada.",flags:eph});
+   if(r.confirmations.includes(i.user.id))return i.reply({content:"Sua confirmação já foi registrada.",flags:eph});
+   db.update(s=>{const x=s.rooms[id];if(x.status==="started")return;if(!x.confirmations.includes(i.user.id))x.confirmations.push(i.user.id)});
+   const latest=db.get().rooms[id],count=latest.confirmations.length;
+   if(count>=2){
+    await i.deferReply({flags:eph});
+    try{await nix.start(id);db.update(s=>{if(s.rooms[id]){s.rooms[id].status="started";s.rooms[id].startedAt=Date.now()}});await utils.log(i.client,r.guildId,"Sala "+id+" iniciada após duas confirmações.");return i.editReply("Duas confirmações recebidas. Solicitação de início enviada à Nix.")}
+    catch(e){return i.editReply("Confirmações registradas, mas a Nix não iniciou a sala: "+e.message)}
+   }
+   return i.reply({content:"Confirmação registrada ("+count+"/2).",flags:eph});
+  }
+ }
+ if(i.isModalSubmit()&&i.customId.startsWith("room:kick:")){
+  const id=i.customId.slice("room:kick:".length),r=db.get().rooms[id];if(!r||i.user.id!==r.ownerId)return i.reply({content:"Somente o criador pode expulsar.",flags:eph});
+  const uid=i.fields.getTextInputValue("uid").trim();if(!/^\d{5,25}$/.test(uid))return i.reply({content:"ID de jogador inválido.",flags:eph});
+  await i.deferReply({flags:eph});try{await nix.kick(id,uid);await utils.log(i.client,r.guildId,"Pedido de expulsão na sala "+id+" para UID "+uid+".");return i.editReply("Solicitação de expulsão enviada à Nix para o jogador "+uid+".")}catch(e){return i.editReply("A Nix recusou a expulsão: "+e.message)}
+ }
+ if(i.isStringSelectMenu()&&i.customId==="buy:qty"){
+  const q=Number(i.values[0]);if(![1,5,10,15,20,30].includes(q))return i.reply({content:"Quantidade inválida.",flags:eph});
+  await i.deferReply({flags:eph});try{const {charge}=await pay.createCharge(i.user.id,q,db.get().global.roomPriceCents),pix=charge.pix_copy_paste||charge.qr_code||"Código PIX não retornado";return i.editReply("Cobrança criada • "+utils.money(q*db.get().global.roomPriceCents)+"\nPIX copia e cola:\n"+pix)}catch(e){return i.editReply("Não foi possível criar o PIX: "+e.message)}
+ }
+ if(i.isButton()&&i.customId.startsWith("own:")){
+  if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
+  if(i.customId==="own:sales"){const a=Object.values(db.get().purchases);return i.reply({content:"Cobranças: "+a.length+" • Pagas: "+a.filter(x=>x.status==="paid").length+" • Pendentes: "+a.filter(x=>x.status!=="paid").length,flags:eph})}
+  if(i.customId==="own:grant"){const m=new ModalBuilder().setCustomId("own:grant").setTitle("Conceder créditos");m.addComponents(modalText("user","ID do usuário",""),modalText("qty","Quantidade","1"));return i.showModal(m)}
+  if(i.customId==="own:price"){const m=new ModalBuilder().setCustomId("own:price").setTitle("Preço por sala");m.addComponents(modalText("price","Preço em reais (ex.: 2,50)",(db.get().global.roomPriceCents/100).toFixed(2).replace(".",",")));return i.showModal(m)}
+ }
+ if(i.isModalSubmit()&&i.customId==="own:grant"){
+  if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
+  const uid=i.fields.getTextInputValue("user").trim(),qty=Number(i.fields.getTextInputValue("qty"));
+  if(!/^\d{17,20}$/.test(uid)||!Number.isInteger(qty)||qty<1||qty>10000)return i.reply({content:"ID ou quantidade inválida.",flags:eph});
+  db.update(s=>{const a=s.users[uid]||(s.users[uid]={credits:0,purchased:0,used:0});a.credits+=qty;a.purchased+=qty});
+  return i.reply({content:qty+" crédito(s) concedido(s) para <@"+uid+">.",flags:eph});
+ }
+ if(i.isModalSubmit()&&i.customId==="own:price"){
+  if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
+  const raw=i.fields.getTextInputValue("price").trim().replace(",", "."),value=Number(raw),cents=Math.round(value*100);
+  if(!Number.isFinite(value)||cents<100||cents>300000)return i.reply({content:"Preço inválido. Informe de R$ 1,00 a R$ 3.000,00.",flags:eph});
+  db.update(s=>{s.global.roomPriceCents=cents});
+  return i.reply({content:"Preço atualizado: "+utils.money(cents)+" por sala.",flags:eph});
+ }
+ if(i.isButton()&&i.customId==="cfg:channels")return i.reply({content:"Configure canais usando /config.",flags:eph});
+ if(i.isButton()&&i.customId==="cfg:managers")return i.reply({content:"Gerentes ainda precisam ser configurados pelo módulo de equipe.",flags:eph});
 }
 module.exports={handle};
