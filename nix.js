@@ -8,6 +8,7 @@ async function request(method,path,body){
  return d;
 }
 async function createRoom(o){
+ if(db.get().global.maintenance)throw Error("O sistema está em manutenção. Tente novamente mais tarde.");
  const defaults={gelo_infinito:{name:"Gelo Infinito",configType:"gelo_infinito",enabled:true},"4x4":{name:"4x4",configType:"4x4",enabled:true}},modes={...defaults,...(db.get().global.modes||{})},mode=modes[o.mode];
  if(!mode||mode.enabled===false)throw Error("Este modo está desativado no Dashboard.");
  return request("POST","/rooms",{config_type:mode.configType,password:o.password,start_delay_minutes:Math.max(1,Math.min(10,Number(o.delay)||3)),room_name:"ZYPhor Salas • "+mode.name});
