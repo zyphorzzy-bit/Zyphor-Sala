@@ -55,7 +55,8 @@ function room(r){
  return {embeds:[new EmbedBuilder().setColor(CYAN).setTitle(title("sala","ZYPhor Salas • Sua sala")).setDescription("Painel privado do criador. Somente você pode executar estas ações.").addFields(
  {name:title("modo","Modo"),value:mode,inline:true},
  {name:title("estatstica","Status"),value:r.status==="started"?"Iniciada":"Aguardando início",inline:true},
- {name:title("infor","Identificador"),value:"||"+r.id+"||",inline:false}
+ {name:title("infor","ID interno da sala"),value:"`"+r.id+"`",inline:false},
+ ...(r.roomCode?[{name:title("sala","Código da sala"),value:"**"+r.roomCode+"**",inline:true}]:[])
  ).setFooter({text:"ZYPhor Salas • Controle privado"})],components:[
  new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("room:id:"+r.id).setLabel("Copiar ID").setStyle(ButtonStyle.Secondary).setEmoji(em("listar")),new ButtonBuilder().setCustomId("room:password:"+r.id).setLabel("Ver senha").setStyle(ButtonStyle.Secondary).setEmoji(em("cadeado")),new ButtonBuilder().setCustomId("room:start:"+r.id).setLabel("Iniciar sala").setStyle(ButtonStyle.Success).setEmoji(em("confirmar"))),
  new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("room:kick:"+r.id).setLabel("Expulsar jogador").setStyle(ButtonStyle.Danger).setEmoji(em("expulsar")))
