@@ -5,7 +5,7 @@ const eph=MessageFlags.Ephemeral;
 function modalText(id,label,value,placeholder){return new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(TextInputStyle.Short).setRequired(true).setValue(value||"").setPlaceholder(placeholder||""))}
 async function handle(i){
  if(i.isChatInputCommand()){
-  if(i.commandName==="saldo"){const x=db.user(i.user.id);return i.reply({content:"Comprados: "+x.purchased+" • Usados: "+x.used+" • Disponíveis: "+x.credits,flags:eph})}
+  
   if(i.commandName==="painel-owner"){if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});return i.reply({...panels.owner(),flags:eph})}
   if(i.commandName==="criar"){
    if(!i.guildId)return i.reply({content:"Use em um servidor.",flags:eph});
@@ -32,7 +32,7 @@ async function handle(i){
    db.update(s=>{const a=s.users[i.user.id]||(s.users[i.user.id]={credits:0,purchased:0,used:0});if(a.credits<1)throw Error("Crédito indisponível.");a.credits--;a.used++;s.rooms[id]={id,ownerId:i.user.id,mode,guildId:i.guildId,status:"created",confirmations:[],createdAt:Date.now()}});
    const chId=db.guild(i.guildId).roomChannelId,ch=chId?await i.guild.channels.fetch(chId).catch(()=>null):i.channel;
    if(ch?.isTextBased())await ch.send({embeds:[new EmbedBuilder().setColor(0x25292e).setTitle("ZYPhor Salas • Sala criada").setDescription("Criador: <@"+i.user.id+">\nModo: "+(mode==="gelo_infinito"?"1x1 • Gelo Infinito":"4x4")+"\nID: "+id+"\nSenha: "+(r.password||password)+"\n\nOs participantes devem confirmar para iniciar.")],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("room:go:"+id).setLabel("GO").setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId("room:gg:"+id).setLabel("GG").setStyle(ButtonStyle.Secondary),new ButtonBuilder().setCustomId("room:g:"+id).setLabel("G").setStyle(ButtonStyle.Secondary),new ButtonBuilder().setCustomId("room:kick:"+id).setLabel("Expulsar").setStyle(ButtonStyle.Danger))]});
-   await utils.log(i.client,i.guildId,"Sala "+id+" criada por "+i.user.tag+" ("+mode+").");
+   await utils.notify(i.client,i.guildId,"room","🆕 Sala criada\nCriador: "+i.user.tag+" (<@"+i.user.id+">)\nModo: "+mode+"\nID: "+id);await utils.log(i.client,i.guildId,"Sala "+id+" criada por "+i.user.tag+" ("+mode+").");
    return i.editReply("Sala criada! ID: "+id+" • Senha: "+(r.password||password));
   }catch(e){console.error("[Nix]",e);return i.editReply("Falha ao criar sala: "+e.message)}
  }
@@ -61,6 +61,25 @@ async function handle(i){
   const uid=i.fields.getTextInputValue("uid").trim();if(!/^\d{5,25}$/.test(uid))return i.reply({content:"ID de jogador inválido.",flags:eph});
   await i.deferReply({flags:eph});try{await nix.kick(id,uid);await utils.log(i.client,r.guildId,"Pedido de expulsão na sala "+id+" para UID "+uid+".");return i.editReply("Solicitação de expulsão enviada à Nix para o jogador "+uid+".")}catch(e){return i.editReply("A Nix recusou a expulsão: "+e.message)}
  }
+ if(i.isStringSelectMenu()&&i.customId==="own:notify:guild"){
+  if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
+  const guildId=i.values[0],g=i.client.guilds.cache.get(guildId);if(!g)return i.reply({content:"Servidor não encontrado.",flags:eph});
+  const choices=[{label:"Compras confirmadas",value:"purchase"},{label:"Salas criadas",value:"room"},{label:"Eventos do sistema",value:"system"}];
+  return i.reply({content:"Servidor: **"+g.name+"**\\nEscolha qual notificação deseja configurar:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("own:notify:type:"+guildId).setPlaceholder("Tipo de notificação").addOptions(choices))],flags:eph});
+ }
+ if(i.isStringSelectMenu()&&i.customId.startsWith("own:notify:type:")){
+  if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
+  const guildId=i.customId.slice("own:notify:type:".length),type=i.values[0];if(!["purchase","room","system"].includes(type))return i.reply({content:"Tipo inválido.",flags:eph});
+  return i.reply({content:"Agora escolha o canal de texto para "+({purchase:"compras confirmadas",room:"salas criadas",system:"eventos do sistema"}[type])+".",components:[new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId("own:notify:channel:"+guildId+":"+type).setPlaceholder("Selecionar canal").setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1))],flags:eph});
+ }
+ if(i.isChannelSelectMenu()&&i.customId.startsWith("own:notify:channel:")){
+  if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
+  const [, , ,guildId,type]=i.customId.split(":"),channelId=i.values[0],g=i.client.guilds.cache.get(guildId),ch=await i.client.channels.fetch(channelId).catch(()=>null);
+  if(!g||!ch||ch.guildId!==guildId||!ch.isTextBased()||!["purchase","room","system"].includes(type))return i.reply({content:"Servidor ou canal inválido.",flags:eph});
+  const key=type==="purchase"?"purchaseLogChannelId":type==="room"?"roomLogChannelId":"systemLogChannelId";
+  db.update(s=>{s.guilds[guildId]={...db.guild(guildId),[key]:channelId}});
+  return i.reply({content:"Notificações de "+({purchase:"compras",room:"salas criadas",system:"sistema"}[type])+" configuradas em <#"+channelId+"> no servidor **"+g.name+"**.",flags:eph});
+ }
  if(i.isStringSelectMenu()&&i.customId==="own:publish:guild"){
   if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
   const guildId=i.values[0],g=i.client.guilds.cache.get(guildId);if(!g)return i.reply({content:"Servidor não encontrado.",flags:eph});
@@ -79,7 +98,7 @@ async function handle(i){
  if(i.isButton()&&i.customId.startsWith("own:")){
   if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
   if(i.customId==="own:sales"){const a=Object.values(db.get().purchases);return i.reply({content:"Cobranças: "+a.length+" • Pagas: "+a.filter(x=>x.status==="paid").length+" • Pendentes: "+a.filter(x=>x.status!=="paid").length,flags:eph})}
-  if(i.customId==="own:publish"){const guilds=[...i.client.guilds.cache.values()].slice(0,25);if(!guilds.length)return i.reply({content:"O bot ainda não está em nenhum servidor.",flags:eph});return i.reply({content:"**Publicar painel de vendas**\\nEscolha o servidor onde a loja será publicada:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("own:publish:guild").setPlaceholder("Selecionar servidor").addOptions(guilds.map(g=>({label:g.name.slice(0,100),value:g.id}))))],flags:eph})}
+  if(i.customId==="own:notify"){const guilds=[...i.client.guilds.cache.values()].slice(0,25);if(!guilds.length)return i.reply({content:"O bot ainda não está em nenhum servidor.",flags:eph});return i.reply({content:"**Configurar notificações**\\nEscolha o servidor:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("own:notify:guild").setPlaceholder("Selecionar servidor").addOptions(guilds.map(g=>({label:g.name.slice(0,100),value:g.id}))))],flags:eph})}\n  if(i.customId==="own:publish"){const guilds=[...i.client.guilds.cache.values()].slice(0,25);if(!guilds.length)return i.reply({content:"O bot ainda não está em nenhum servidor.",flags:eph});return i.reply({content:"**Publicar painel de vendas**\\nEscolha o servidor onde a loja será publicada:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("own:publish:guild").setPlaceholder("Selecionar servidor").addOptions(guilds.map(g=>({label:g.name.slice(0,100),value:g.id}))))],flags:eph})}
   if(i.customId==="own:grant"){const m=new ModalBuilder().setCustomId("own:grant").setTitle("Conceder créditos");m.addComponents(modalText("user","ID do usuário",""),modalText("qty","Quantidade","1"));return i.showModal(m)}
   if(i.customId==="own:price"){const m=new ModalBuilder().setCustomId("own:price").setTitle("Preço por sala");m.addComponents(modalText("price","Preço em reais (mínimo 0,01)",(db.get().global.roomPriceCents/100).toFixed(2).replace(".",",")));return i.showModal(m)}
  }
