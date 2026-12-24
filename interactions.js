@@ -111,9 +111,19 @@ async function handle(i){
   db.update(s=>{const u=s.users[i.user.id]||(s.users[i.user.id]={credits:0,purchased:0,used:0});u.fixedPassword=password;u.startDelayMinutes=delay});
   return i.reply({content:"Suas configurações pessoais foram salvas. Elas serão usadas como padrão ao criar salas.",flags:eph});
  }
- if(i.isStringSelectMenu()&&i.customId==="buy:qty"){
-  const q=Number(i.values[0]),total=q*db.get().global.roomPriceCents;if(!Number.isInteger(q)||q<1||total<100||total>300000)return i.reply({content:"Quantidade inválida para o preço atual.",flags:eph});
-  await i.deferReply({flags:eph});try{const {charge}=await pay.createCharge(i.user.id,q,db.get().global.roomPriceCents),pix=charge.pix_copy_paste||charge.qr_code||"Código PIX não retornado";return i.editReply("Cobrança criada • "+utils.money(q*db.get().global.roomPriceCents)+"\nPIX copia e cola:\n"+pix)}catch(e){return i.editReply("Não foi possível criar o PIX: "+e.message)}
+ if(i.isButton()&&i.customId==="buy:open"){
+  const price=db.get().global.roomPriceCents,min=Math.max(1,Math.ceil(100/price)),max=Math.floor(300000/price);
+  if(max<min)return i.reply({content:"O preço atual não permite gerar uma cobrança válida na A4therPay.",flags:eph});
+  const m=new ModalBuilder().setCustomId("buy:quantity").setTitle("Comprar salas");
+  m.addComponents(modalText("quantity","Quantidade de salas (mín. "+min+" / máx. "+max+")",String(Math.min(Math.max(min,100),max)),"Digite quantas salas deseja comprar"));
+  return i.showModal(m);
+ }
+ if(i.isModalSubmit()&&i.customId==="buy:quantity"){
+  const q=Number(i.fields.getTextInputValue("quantity").trim()),unit=db.get().global.roomPriceCents,total=q*unit,min=Math.max(1,Math.ceil(100/unit)),max=Math.floor(300000/unit);
+  if(!Number.isSafeInteger(q)||q<min||q>max)return i.reply({content:"Quantidade inválida. Neste preço, você pode comprar de "+min+" até "+max+" salas por cobrança.",flags:eph});
+  await i.deferReply({flags:eph});
+  try{const {charge}=await pay.createCharge(i.user.id,q,unit),pix=charge.pix_copy_paste||charge.qr_code||"Código PIX não retornado";return i.editReply("**Cobrança criada • "+utils.money(total)+"**\nQuantidade: "+q+" sala(s)\nPIX copia e cola:\n"+pix)}
+  catch(e){return i.editReply("Não foi possível criar o PIX: "+e.message)}
  }
  if(i.isButton()&&i.customId.startsWith("own:")){
   if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
