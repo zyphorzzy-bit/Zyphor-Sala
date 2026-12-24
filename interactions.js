@@ -38,7 +38,7 @@ async function handle(i){
    const chId=db.guild(i.guildId).roomChannelId,ch=chId?await i.guild.channels.fetch(chId).catch(()=>null):i.channel;
    const roomInfo=roomCode?"\nCódigo da sala: **"+roomCode+"**":"";
    const inviteInfo=inviteLink?"\nConvite: "+inviteLink:"";
-   if(ch?.isTextBased())await ch.send({embeds:[new EmbedBuilder().setColor(0x13c8d4).setTitle("ZYPhor Salas • Sala criada").setDescription("Criador: <@"+i.user.id+">\nModo: "+(mode==="gelo_infinito"?"1x1 • Gelo Infinito":"4x4")+roomInfo+inviteInfo+"\nID interno: ||"+id+"||\n\nO painel privado foi enviado nesta resposta.") ]});
+   if(ch?.isTextBased())await ch.send({embeds:[new EmbedBuilder().setColor(0x13c8d4).setTitle("ZYPhor Salas • Sala criada").setDescription("Criador: <@"+i.user.id+">\nModo: "+(mode==="gelo_infinito"?"1x1 • Gelo Infinito":"4x4")+roomInfo+inviteInfo+"\n\nO painel da sala foi enviado nesta resposta.") ]});
    await utils.notify(i.client,i.guildId,"room","🆕 Sala criada\nCriador: "+i.user.tag+" (<@"+i.user.id+">)\nModo: "+mode+"\nID interno: "+id+(roomCode?"\nCódigo: "+roomCode:"")+(inviteLink?"\nConvite: "+inviteLink:""));
    await utils.log(i.client,i.guildId,"Sala "+id+" criada por "+i.user.tag+" ("+mode+").");
    return i.editReply({content:"Sala criada! Senha e tempo GO foram aplicados automaticamente pelas suas configurações pessoais.",...panels.room(db.get().rooms[id])});
