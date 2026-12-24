@@ -11,7 +11,8 @@ async function createRoom(o){
  const modes={gelo_infinito:"Gelo Infinito", "4x4":"4x4"};
  if(!modes[o.mode])throw Error("Modo de sala inválido.");
  // O modo personalizado e seus parâmetros ficam configurados no painel da Nix.
- return request("POST","/rooms",{config_type:"zyphorsala",password:o.password,start_delay_minutes:Math.max(1,Math.min(10,Number(o.delay)||3)),room_name:"ZYPhor Salas • "+modes[o.mode]});
+ if(!c.nix.configType)throw Error("Configure NIX_CONFIG_TYPE com o slug exato do modo personalizado salvo na Nix.");
+ return request("POST","/rooms",{config_type:c.nix.configType,password:o.password,start_delay_minutes:Math.max(1,Math.min(10,Number(o.delay)||3)),room_name:"ZYPhor Salas • "+modes[o.mode]});
 }
 async function kick(id,uid){return request("POST","/rooms/"+encodeURIComponent(id)+"/kick",{uid})}
 async function start(id){return request("POST","/rooms/"+encodeURIComponent(id)+"/start",{})}
