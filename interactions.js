@@ -9,21 +9,21 @@ async function handle(i){
   if(i.commandName==="painel-owner"){if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});return i.reply({...panels.owner(),flags:eph})}
   if(i.commandName==="criar"){
    if(!i.guildId)return i.reply({content:"Use em um servidor.",flags:eph});
-   if(db.user(i.user.id).credits<1)return i.reply({content:"Saldo insuficiente. Consulte /saldo.",flags:eph});
+   if(db.user(i.user.id).credits<1)return i.reply({content:"Saldo insuficiente. Use **!saldo** para consultar seus créditos.",flags:eph});
    return i.reply({content:"Selecione o modo da sala:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("room:mode").setPlaceholder("Modo").addOptions([{label:"1x1 • Gelo Infinito",value:"gelo_infinito"},{label:"4x4",value:"4x4"}]))],flags:eph});
   }
  }
  if(i.isStringSelectMenu()&&i.customId==="room:mode"){
   const mode=i.values[0];if(!["gelo_infinito","4x4"].includes(mode))return i.reply({content:"Modo inválido.",flags:eph});
   const m=new ModalBuilder().setCustomId("room:create:"+mode).setTitle("Criar sala");
-  m.addComponents(modalText("password","Senha da sala","","4 a 12 caracteres"),modalText("delay","Atraso para iniciar (1–10 segundos)","3"));
+  m.addComponents(modalText("password","Senha da sala","","4 a 12 caracteres"),modalText("delay","Atraso para iniciar (1–10 minutos)","3"));
   return i.showModal(m);
  }
  if(i.isModalSubmit()&&i.customId.startsWith("room:create:")){
   const mode=i.customId.slice("room:create:".length),password=i.fields.getTextInputValue("password").trim(),delay=Number(i.fields.getTextInputValue("delay"));
   if(!["gelo_infinito","4x4"].includes(mode))return i.reply({content:"Modo inválido.",flags:eph});
   if(password.length<4||password.length>12)return i.reply({content:"A senha deve ter entre 4 e 12 caracteres.",flags:eph});
-  if(!Number.isInteger(delay)||delay<1||delay>10)return i.reply({content:"Atraso inválido. Use de 1 a 10 segundos.",flags:eph});
+  if(!Number.isInteger(delay)||delay<1||delay>10)return i.reply({content:"Atraso inválido. Use de 1 a 10 minutos.",flags:eph});
   if(db.user(i.user.id).credits<1)return i.reply({content:"Saldo insuficiente.",flags:eph});
   await i.deferReply({flags:eph});
   try{
@@ -74,7 +74,7 @@ async function handle(i){
   if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
   const guildId=i.values[0],g=i.client.guilds.cache.get(guildId);if(!g)return i.reply({content:"Servidor não encontrado.",flags:eph});
   const choices=[{label:"Compras confirmadas",value:"purchase"},{label:"Salas criadas",value:"room"},{label:"Eventos do sistema",value:"system"}];
-  return i.reply({content:"Servidor: **"+g.name+"**\\nEscolha qual notificação deseja configurar:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("own:notify:type:"+guildId).setPlaceholder("Tipo de notificação").addOptions(choices))],flags:eph});
+  const cfg=db.guild(guildId),mention=id=>id?"<#"+id+">":"**Não configurado**";return i.reply({content:"**NOTIFICAÇÕES • "+g.name+"**\\n\\n**Compras:** "+mention(cfg.purchaseLogChannelId)+"\\n**Salas criadas:** "+mention(cfg.roomLogChannelId)+"\\n**Eventos do sistema:** "+mention(cfg.systemLogChannelId)+"\\n\\nSelecione abaixo qual canal deseja configurar ou alterar:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("own:notify:type:"+guildId).setPlaceholder("Escolher tipo de notificação").addOptions(choices))],flags:eph});
  }
  if(i.isStringSelectMenu()&&i.customId.startsWith("own:notify:type:")){
   if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
@@ -107,7 +107,7 @@ async function handle(i){
  if(i.isButton()&&i.customId.startsWith("own:")){
   if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
   if(i.customId==="own:sales"){const a=Object.values(db.get().purchases);return i.reply({content:"Cobranças: "+a.length+" • Pagas: "+a.filter(x=>x.status==="paid").length+" • Pendentes: "+a.filter(x=>x.status!=="paid").length,flags:eph})}
-  if(i.customId==="own:notify"){const guilds=[...i.client.guilds.cache.values()].slice(0,25);if(!guilds.length)return i.reply({content:"O bot ainda não está em nenhum servidor.",flags:eph});return i.reply({content:"**Configurar notificações**\\nEscolha o servidor:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("own:notify:guild").setPlaceholder("Selecionar servidor").addOptions(guilds.map(g=>({label:g.name.slice(0,100),value:g.id}))))],flags:eph})}
+  if(i.customId==="own:notify"){const guilds=[...i.client.guilds.cache.values()].slice(0,25);if(!guilds.length)return i.reply({content:"O bot ainda não está em nenhum servidor.",flags:eph});return i.reply({content:"**CANAIS DE NOTIFICAÇÕES**\\nSelecione o servidor para ver e configurar cada destino:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("own:notify:guild").setPlaceholder("Selecionar servidor").addOptions(guilds.map(g=>({label:g.name.slice(0,100),value:g.id}))))],flags:eph})}
   if(i.customId==="own:publish"){const guilds=[...i.client.guilds.cache.values()].slice(0,25);if(!guilds.length)return i.reply({content:"O bot ainda não está em nenhum servidor.",flags:eph});return i.reply({content:"**Publicar painel de vendas**\\nEscolha o servidor onde a loja será publicada:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("own:publish:guild").setPlaceholder("Selecionar servidor").addOptions(guilds.map(g=>({label:g.name.slice(0,100),value:g.id}))))],flags:eph})}
   if(i.customId==="own:grant"){const m=new ModalBuilder().setCustomId("own:grant").setTitle("Conceder créditos");m.addComponents(modalText("user","ID do usuário",""),modalText("qty","Quantidade","1"));return i.showModal(m)}
   if(i.customId==="own:price"){const m=new ModalBuilder().setCustomId("own:price").setTitle("Preço por sala");m.addComponents(modalText("price","Preço em reais (mínimo 0,01)",(db.get().global.roomPriceCents/100).toFixed(2).replace(".",",")));return i.showModal(m)}
