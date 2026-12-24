@@ -63,7 +63,7 @@ function room(r){
  ...(r.roomCode?[{name:title("sala","CÓDIGO DA SALA"),value:"**"+r.roomCode+"**",inline:true}]:[]),
  ...(r.inviteLink?[{name:title("confirmar","LINK DE CONVITE"),value:r.inviteLink,inline:false}]:[])
  )],components:[
- new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("room:id:"+r.id).setLabel("Copiar ID").setStyle(ButtonStyle.Secondary).setEmoji(em("listar")),...(r.roomCode?[new ButtonBuilder().setCustomId("room:code:"+r.id).setLabel("Ver código").setStyle(ButtonStyle.Secondary).setEmoji(em("sala"))]:[]),new ButtonBuilder().setCustomId("room:password:"+r.id).setLabel("Ver senha").setStyle(ButtonStyle.Secondary).setEmoji(em("cadeado")),new ButtonBuilder().setCustomId("room:start:"+r.id).setLabel("Iniciar sala").setStyle(ButtonStyle.Success).setEmoji(em("confirmar"))),
+ new ActionRowBuilder().addComponents(...(r.roomCode?[new ButtonBuilder().setCustomId("room:code:"+r.id).setLabel("Ver código").setStyle(ButtonStyle.Secondary).setEmoji(em("sala"))]:[]),new ButtonBuilder().setCustomId("room:password:"+r.id).setLabel("Ver senha").setStyle(ButtonStyle.Secondary).setEmoji(em("cadeado")),new ButtonBuilder().setCustomId("room:start:"+r.id).setLabel("Iniciar sala").setStyle(ButtonStyle.Success).setEmoji(em("confirmar"))),
  new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("room:kick:"+r.id).setLabel("Expulsar jogador").setStyle(ButtonStyle.Danger).setEmoji(em("expulsar")))
  ]};
 }
