@@ -24,19 +24,22 @@ async function handle(i){
   await i.deferReply({flags:eph});
   try{
    const data=await nix.createRoom({mode,password,delay}),r=data.room||data;
-   const id=r.session_id||r.room_id||r.id||r.roomId;
+   const id=r.session_id||r.sessionId||r.id||r.roomId||r.room_id;
    if(!id)throw Error("A Nix não retornou um identificador de sala.");
-   const roomCode=r.short_code||r.room_code||r.code||r.shortCode||"";
+   // Na resposta documentada da Nix, session_id é o identificador interno e room_id é o número público da sala.
+   const roomCode=r.room_id!=null&&String(r.room_id)!==String(id)?String(r.room_id):(r.short_code||r.room_code||r.code||r.shortCode||"");
+   const inviteLink=r.invite_link||r.inviteLink||r.invite_url||r.inviteUrl||"";
    db.update(s=>{
     const a=s.users[i.user.id]||(s.users[i.user.id]={credits:0,purchased:0,used:0,fixedPassword:"",startDelayMinutes:3});
     if(a.credits<1)throw Error("Crédito indisponível.");
     a.credits--;a.used++;
-    s.rooms[id]={id,roomCode,ownerId:i.user.id,mode,guildId:i.guildId,status:"created",password:r.password||password,startDelayMinutes:delay,confirmations:[],createdAt:Date.now()};
+    s.rooms[id]={id,roomCode,inviteLink,ownerId:i.user.id,mode,guildId:i.guildId,status:"created",password:r.password||password,startDelayMinutes:delay,confirmations:[],createdAt:Date.now()};
    });
    const chId=db.guild(i.guildId).roomChannelId,ch=chId?await i.guild.channels.fetch(chId).catch(()=>null):i.channel;
    const roomInfo=roomCode?"\nCódigo da sala: **"+roomCode+"**":"";
-   if(ch?.isTextBased())await ch.send({embeds:[new EmbedBuilder().setColor(0x13c8d4).setTitle("ZYPhor Salas • Sala criada").setDescription("Criador: <@"+i.user.id+">\nModo: "+(mode==="gelo_infinito"?"1x1 • Gelo Infinito":"4x4")+roomInfo+"\nID: ||"+id+"||\n\nO painel privado foi enviado nesta resposta.") ]});
-   await utils.notify(i.client,i.guildId,"room","🆕 Sala criada\nCriador: "+i.user.tag+" (<@"+i.user.id+">)\nModo: "+mode+"\nID: "+id+(roomCode?"\nCódigo: "+roomCode:""));
+   const inviteInfo=inviteLink?"\nConvite: "+inviteLink:"";
+   if(ch?.isTextBased())await ch.send({embeds:[new EmbedBuilder().setColor(0x13c8d4).setTitle("ZYPhor Salas • Sala criada").setDescription("Criador: <@"+i.user.id+">\nModo: "+(mode==="gelo_infinito"?"1x1 • Gelo Infinito":"4x4")+roomInfo+inviteInfo+"\nID interno: ||"+id+"||\n\nO painel privado foi enviado nesta resposta.") ]});
+   await utils.notify(i.client,i.guildId,"room","🆕 Sala criada\nCriador: "+i.user.tag+" (<@"+i.user.id+">)\nModo: "+mode+"\nID interno: "+id+(roomCode?"\nCódigo: "+roomCode:"")+(inviteLink?"\nConvite: "+inviteLink:""));
    await utils.log(i.client,i.guildId,"Sala "+id+" criada por "+i.user.tag+" ("+mode+").");
    return i.editReply({content:"Sala criada! Senha e tempo GO foram aplicados automaticamente pelas suas configurações pessoais.",...panels.room(db.get().rooms[id])});
   }catch(e){console.error("[Nix]",e);return i.editReply("Falha ao criar sala: "+e.message)}
@@ -45,7 +48,8 @@ async function handle(i){
   const parts=i.customId.split(":"),action=parts[1],id=parts.slice(2).join(":"),r=db.get().rooms[id];
   if(!r)return i.reply({content:"Sala não encontrada.",flags:eph});
   if(i.user.id!==r.ownerId)return i.reply({content:"Somente quem criou esta sala pode usar o painel.",flags:eph});
-  if(action==="id")return i.reply({content:"ID da sala (toque e segure para copiar):\n`"+id+"`",flags:eph});
+  if(action==="id")return i.reply({content:"ID interno da sala (usado pela API):\n`"+id+"`",flags:eph});
+  if(action==="code")return i.reply({content:r.roomCode?"Código público da sala (para entrar no jogo):\n`"+r.roomCode+"`"+(r.inviteLink?"\nConvite: "+r.inviteLink:""):"A Nix não retornou um código público para esta sala.",flags:eph});
   if(action==="password")return i.reply({content:"Senha da sala (toque e segure para copiar):\n`"+(r.password||"Não disponível")+"`",flags:eph});
   if(action==="start"){
    if(r.status==="started")return i.reply({content:"Esta sala já foi iniciada.",flags:eph});
