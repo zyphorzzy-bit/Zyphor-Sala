@@ -31,14 +31,12 @@ function owner(){
  ]};
 }
 function buy(priceCents=100){
- const candidates=[1,5,10,15,20,30,50,100,150,200,300,500,750,1000,1500,2000,2500,3000,5000,7500,10000];
- let quantities=candidates.filter(n=>n*priceCents>=100&&n*priceCents<=300000);
- if(!quantities.length)quantities=[Math.ceil(100/Math.max(1,priceCents))];
- return {embeds:[new EmbedBuilder().setColor(CYAN).setTitle("ZYPhor Salas  /  Loja").setDescription("Selecione um pacote para comprar créditos de criação de salas.").addFields(
- {name:"Preço unitário",value:utils.money(priceCents),inline:true},
- {name:"Entrega",value:"Automática após confirmação do PIX",inline:true}
- ).setFooter({text:"ZYPhor Salas • Pagamento PIX"})],components:[
- new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("buy:qty").setPlaceholder("Escolha a quantidade de salas").addOptions(quantities.slice(0,25).map(n=>({label:n+" sala(s) • "+utils.money(n*priceCents),value:String(n)})))),
+ return {embeds:[new EmbedBuilder().setColor(CYAN).setTitle("ZYPhor Salas  /  Loja").setDescription("Clique em **Comprar salas** e informe a quantidade desejada. Você pode comprar mais de 100 salas em uma única compra.").addFields(
+ {name:"Preço por sala",value:utils.money(priceCents),inline:true},
+ {name:"Pagamento",value:"PIX • Liberação automática após confirmação",inline:true},
+ {name:"Limite por cobrança",value:utils.money(300000),inline:true}
+ ).setFooter({text:"ZYPhor Salas • Loja oficial"})],components:[
+ new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("buy:open").setLabel("Comprar salas").setStyle(ButtonStyle.Success)),
  new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("buy:settings").setLabel("Configurar minhas salas").setStyle(ButtonStyle.Secondary))
  ]};
 }
