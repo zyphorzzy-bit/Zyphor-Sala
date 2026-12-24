@@ -1,5 +1,5 @@
 "use strict";
-const {MessageFlags,ModalBuilder,TextInputBuilder,TextInputStyle,ActionRowBuilder,EmbedBuilder,StringSelectMenuBuilder,ButtonBuilder,ButtonStyle}=require("discord.js");
+const {MessageFlags,ModalBuilder,TextInputBuilder,TextInputStyle,ActionRowBuilder,EmbedBuilder,StringSelectMenuBuilder,ChannelSelectMenuBuilder,ChannelType,ButtonBuilder,ButtonStyle}=require("discord.js");
 const db=require("./storage"),nix=require("./nix"),pay=require("./payments"),panels=require("./panels"),c=require("./config"),utils=require("./utils");
 const eph=MessageFlags.Ephemeral;
 function modalText(id,label,value,placeholder){return new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(TextInputStyle.Short).setRequired(true).setValue(value||"").setPlaceholder(placeholder||""))}
@@ -61,6 +61,17 @@ async function handle(i){
   const uid=i.fields.getTextInputValue("uid").trim();if(!/^\d{5,25}$/.test(uid))return i.reply({content:"ID de jogador inválido.",flags:eph});
   await i.deferReply({flags:eph});try{await nix.kick(id,uid);await utils.log(i.client,r.guildId,"Pedido de expulsão na sala "+id+" para UID "+uid+".");return i.editReply("Solicitação de expulsão enviada à Nix para o jogador "+uid+".")}catch(e){return i.editReply("A Nix recusou a expulsão: "+e.message)}
  }
+ if(i.isStringSelectMenu()&&i.customId==="own:publish:guild"){
+  if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
+  const guildId=i.values[0],g=i.client.guilds.cache.get(guildId);if(!g)return i.reply({content:"Servidor não encontrado.",flags:eph});
+  return i.reply({content:"Servidor: **"+g.name+"**\\nAgora selecione o canal de texto onde o painel de vendas será publicado.",components:[new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId("own:publish:channel:"+guildId).setPlaceholder("Selecionar canal de vendas").setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1))],flags:eph});
+ }
+ if(i.isChannelSelectMenu()&&i.customId.startsWith("own:publish:channel:")){
+  if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
+  const guildId=i.customId.slice("own:publish:channel:".length),channelId=i.values[0],g=i.client.guilds.cache.get(guildId),ch=await i.client.channels.fetch(channelId).catch(()=>null);
+  if(!g||!ch||ch.guildId!==guildId||!ch.isTextBased())return i.reply({content:"Servidor ou canal inválido.",flags:eph});
+  try{await ch.send(panels.buy(db.get().global.roomPriceCents));db.update(s=>{s.global.salesPanelGuildId=guildId;s.global.salesPanelChannelId=channelId});return i.reply({content:"Painel de vendas publicado em <#"+channelId+"> no servidor **"+g.name+"**.",flags:eph})}catch(e){return i.reply({content:"Não consegui publicar. Confira se o bot tem permissão de ver o canal e enviar mensagens.",flags:eph})}
+ }
  if(i.isStringSelectMenu()&&i.customId==="buy:qty"){
   const q=Number(i.values[0]);if(![1,5,10,15,20,30].includes(q))return i.reply({content:"Quantidade inválida.",flags:eph});
   await i.deferReply({flags:eph});try{const {charge}=await pay.createCharge(i.user.id,q,db.get().global.roomPriceCents),pix=charge.pix_copy_paste||charge.qr_code||"Código PIX não retornado";return i.editReply("Cobrança criada • "+utils.money(q*db.get().global.roomPriceCents)+"\nPIX copia e cola:\n"+pix)}catch(e){return i.editReply("Não foi possível criar o PIX: "+e.message)}
@@ -68,8 +79,9 @@ async function handle(i){
  if(i.isButton()&&i.customId.startsWith("own:")){
   if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
   if(i.customId==="own:sales"){const a=Object.values(db.get().purchases);return i.reply({content:"Cobranças: "+a.length+" • Pagas: "+a.filter(x=>x.status==="paid").length+" • Pendentes: "+a.filter(x=>x.status!=="paid").length,flags:eph})}
+  if(i.customId==="own:publish"){const guilds=[...i.client.guilds.cache.values()].slice(0,25);if(!guilds.length)return i.reply({content:"O bot ainda não está em nenhum servidor.",flags:eph});return i.reply({content:"**Publicar painel de vendas**\\nEscolha o servidor onde a loja será publicada:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("own:publish:guild").setPlaceholder("Selecionar servidor").addOptions(guilds.map(g=>({label:g.name.slice(0,100),value:g.id}))))],flags:eph})}
   if(i.customId==="own:grant"){const m=new ModalBuilder().setCustomId("own:grant").setTitle("Conceder créditos");m.addComponents(modalText("user","ID do usuário",""),modalText("qty","Quantidade","1"));return i.showModal(m)}
-  if(i.customId==="own:price"){const m=new ModalBuilder().setCustomId("own:price").setTitle("Preço por sala");m.addComponents(modalText("price","Preço em reais (ex.: 2,50)",(db.get().global.roomPriceCents/100).toFixed(2).replace(".",",")));return i.showModal(m)}
+  if(i.customId==="own:price"){const m=new ModalBuilder().setCustomId("own:price").setTitle("Preço por sala");m.addComponents(modalText("price","Preço em reais (mínimo 0,01)",(db.get().global.roomPriceCents/100).toFixed(2).replace(".",",")));return i.showModal(m)}
  }
  if(i.isModalSubmit()&&i.customId==="own:grant"){
   if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
@@ -81,9 +93,9 @@ async function handle(i){
  if(i.isModalSubmit()&&i.customId==="own:price"){
   if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
   const raw=i.fields.getTextInputValue("price").trim().replace(",", "."),value=Number(raw),cents=Math.round(value*100);
-  if(!Number.isFinite(value)||cents<100||cents>300000)return i.reply({content:"Preço inválido. Informe de R$ 1,00 a R$ 3.000,00.",flags:eph});
+  if(!Number.isFinite(value)||!Number.isInteger(cents)||cents<1||cents>300000)return i.reply({content:"Preço inválido. Informe de R$ 0,01 a R$ 3.000,00.",flags:eph});
   db.update(s=>{s.global.roomPriceCents=cents});
-  return i.reply({content:"Preço atualizado: "+utils.money(cents)+" por sala.",flags:eph});
+  return i.reply({content:"Preço atualizado: "+utils.money(cents)+" por sala.\\nA4therPay exige cobrança mínima de R$ 1,00; por isso a loja ajusta automaticamente a quantidade mínima do pacote.",flags:eph});
  }
  if(i.isButton()&&i.customId==="cfg:channels")return i.reply({content:"Configure canais usando /config.",flags:eph});
  if(i.isButton()&&i.customId==="cfg:managers")return i.reply({content:"Gerentes ainda precisam ser configurados pelo módulo de equipe.",flags:eph});
