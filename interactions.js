@@ -10,12 +10,12 @@ async function handle(i){
   if(i.commandName==="criar"){
    if(!i.guildId)return i.reply({content:"Use em um servidor.",flags:eph});
    if(db.user(i.user.id).credits<1)return i.reply({content:"Saldo insuficiente. Use **!saldo** para consultar seus créditos.",flags:eph});
-   return i.reply({content:"Selecione o modo da sala:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("room:mode").setPlaceholder("Modo").addOptions([{label:"1x1 • Gelo Infinito",value:"gelo_infinito"},{label:"4x4",value:"4x4"}]))],flags:eph});
+   const modes=db.get().global.modes||{},options=Object.entries(modes).filter(([,m])=>m&&m.enabled!==false).slice(0,25).map(([id,m])=>({label:String(m.name||id).slice(0,100),value:id}));if(!options.length)return i.reply({content:"Nenhum modo está disponível no momento. Consulte o administrador.",flags:eph});return i.reply({content:"Selecione um dos modos liberados pelo administrador:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("room:mode").setPlaceholder("Escolher modo").addOptions(options))],flags:eph});
   }
  }
  if(i.isStringSelectMenu()&&i.customId==="room:mode"){
   const mode=i.values[0];
-  if(!["gelo_infinito","4x4"].includes(mode))return i.reply({content:"Modo inválido.",flags:eph});
+  const configured=db.get().global.modes||{};if(!configured[mode]||configured[mode].enabled===false)return i.reply({content:"Esse modo não está disponível. Abra /criar novamente para ver os modos ativos.",flags:eph});
   const prefs=db.user(i.user.id);
   // O /criar usa as preferências pessoais salvas na loja; não pergunta senha nem tempo GO.
   const password=prefs.fixedPassword||String(Math.floor(100000+Math.random()*900000));
