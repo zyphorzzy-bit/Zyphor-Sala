@@ -14,27 +14,31 @@ async function handle(i){
   }
  }
  if(i.isStringSelectMenu()&&i.customId==="room:mode"){
-  const mode=i.values[0];if(!["gelo_infinito","4x4"].includes(mode))return i.reply({content:"Modo inválido.",flags:eph});
-  const m=new ModalBuilder().setCustomId("room:create:"+mode).setTitle("Criar sala");
-  const prefs=db.user(i.user.id);m.addComponents(modalText("password","Senha da sala",prefs.fixedPassword||"","4 a 12 caracteres"),modalText("delay","Tempo até iniciar (1–10 minutos)",String(prefs.startDelayMinutes||3)));
-  return i.showModal(m);
- }
- if(i.isModalSubmit()&&i.customId.startsWith("room:create:")){
-  const mode=i.customId.slice("room:create:".length),password=i.fields.getTextInputValue("password").trim(),delay=Number(i.fields.getTextInputValue("delay"));
+  const mode=i.values[0];
   if(!["gelo_infinito","4x4"].includes(mode))return i.reply({content:"Modo inválido.",flags:eph});
-  if(password.length<4||password.length>12)return i.reply({content:"A senha deve ter entre 4 e 12 caracteres.",flags:eph});
-  if(!Number.isInteger(delay)||delay<1||delay>10)return i.reply({content:"Atraso inválido. Use de 1 a 10 minutos.",flags:eph});
+  const prefs=db.user(i.user.id);
+  // O /criar usa as preferências pessoais salvas na loja; não pergunta senha nem tempo GO.
+  const password=prefs.fixedPassword||String(Math.floor(100000+Math.random()*900000));
+  const delay=Number.isInteger(Number(prefs.startDelayMinutes))&&Number(prefs.startDelayMinutes)>=1&&Number(prefs.startDelayMinutes)<=10?Number(prefs.startDelayMinutes):3;
   if(db.user(i.user.id).credits<1)return i.reply({content:"Saldo insuficiente.",flags:eph});
   await i.deferReply({flags:eph});
   try{
-   const data=await nix.createRoom({mode,password,delay}),r=data.room||data,id=r.session_id||r.room_id||r.id;
-   if(!id)throw Error("Resposta da Nix sem identificador de sala.");
-   db.update(s=>{const a=s.users[i.user.id]||(s.users[i.user.id]={credits:0,purchased:0,used:0,fixedPassword:"",startDelayMinutes:3});if(a.credits<1)throw Error("Crédito indisponível.");a.credits--;a.used++;a.fixedPassword=password;a.startDelayMinutes=delay;s.rooms[id]={id,ownerId:i.user.id,mode,guildId:i.guildId,status:"created",confirmations:[],createdAt:Date.now()}});
+   const data=await nix.createRoom({mode,password,delay}),r=data.room||data;
+   const id=r.session_id||r.room_id||r.id||r.roomId;
+   if(!id)throw Error("A Nix não retornou um identificador de sala.");
+   const roomCode=r.short_code||r.room_code||r.code||r.shortCode||"";
+   db.update(s=>{
+    const a=s.users[i.user.id]||(s.users[i.user.id]={credits:0,purchased:0,used:0,fixedPassword:"",startDelayMinutes:3});
+    if(a.credits<1)throw Error("Crédito indisponível.");
+    a.credits--;a.used++;
+    s.rooms[id]={id,roomCode,ownerId:i.user.id,mode,guildId:i.guildId,status:"created",password:r.password||password,startDelayMinutes:delay,confirmations:[],createdAt:Date.now()};
+   });
    const chId=db.guild(i.guildId).roomChannelId,ch=chId?await i.guild.channels.fetch(chId).catch(()=>null):i.channel;
-   db.update(s=>{if(s.rooms[id])s.rooms[id].password=r.password||password});
-   if(ch?.isTextBased())await ch.send({embeds:[new EmbedBuilder().setColor(0x25292e).setTitle("ZYPhor Salas • Sala criada").setDescription("Criador: <@"+i.user.id+">\nModo: "+(mode==="gelo_infinito"?"1x1 • Gelo Infinito":"4x4")+"\nID: ||"+id+"||\n\nO painel de controle foi enviado em mensagem privada ao criador.")]});
-   await utils.notify(i.client,i.guildId,"room","🆕 Sala criada\nCriador: "+i.user.tag+" (<@"+i.user.id+">)\nModo: "+mode+"\nID: "+id);await utils.log(i.client,i.guildId,"Sala "+id+" criada por "+i.user.tag+" ("+mode+").");
-   return i.editReply({content:"Sala criada com sucesso! Este painel é privado e somente você pode usar os controles.",...panels.room({...db.get().rooms[id],id})});
+   const roomInfo=roomCode?"\nCódigo da sala: **"+roomCode+"**":"";
+   if(ch?.isTextBased())await ch.send({embeds:[new EmbedBuilder().setColor(0x13c8d4).setTitle("ZYPhor Salas • Sala criada").setDescription("Criador: <@"+i.user.id+">\nModo: "+(mode==="gelo_infinito"?"1x1 • Gelo Infinito":"4x4")+roomInfo+"\nID: ||"+id+"||\n\nO painel privado foi enviado nesta resposta.") ]});
+   await utils.notify(i.client,i.guildId,"room","🆕 Sala criada\nCriador: "+i.user.tag+" (<@"+i.user.id+">)\nModo: "+mode+"\nID: "+id+(roomCode?"\nCódigo: "+roomCode:""));
+   await utils.log(i.client,i.guildId,"Sala "+id+" criada por "+i.user.tag+" ("+mode+").");
+   return i.editReply({content:"Sala criada! Senha e tempo GO foram aplicados automaticamente pelas suas configurações pessoais.",...panels.room(db.get().rooms[id])});
   }catch(e){console.error("[Nix]",e);return i.editReply("Falha ao criar sala: "+e.message)}
  }
  if(i.isButton()&&i.customId.startsWith("room:")){
