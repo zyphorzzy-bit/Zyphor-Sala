@@ -73,13 +73,13 @@ async function handle(i){
  if(i.isStringSelectMenu()&&i.customId==="own:notify:guild"){
   if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
   const guildId=i.values[0],g=i.client.guilds.cache.get(guildId);if(!g)return i.reply({content:"Servidor não encontrado.",flags:eph});
-  const choices=[{label:"Compras confirmadas",value:"purchase"},{label:"Salas criadas",value:"room"},{label:"Eventos do sistema",value:"system"}];
-  const cfg=db.guild(guildId),mention=id=>id?"<#"+id+">":"**Não configurado**";return i.reply({content:"**NOTIFICAÇÕES • "+g.name+"**\\n\\n**Compras:** "+mention(cfg.purchaseLogChannelId)+"\\n**Salas criadas:** "+mention(cfg.roomLogChannelId)+"\\n**Eventos do sistema:** "+mention(cfg.systemLogChannelId)+"\\n\\nSelecione abaixo qual canal deseja configurar ou alterar:",components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("own:notify:type:"+guildId).setPlaceholder("Escolher tipo de notificação").addOptions(choices))],flags:eph});
+  const choices=[{label:"Compras confirmadas",value:"purchase",emoji:{id:c.emojis.confirmar}},{label:"Salas criadas",value:"room",emoji:{id:c.emojis.sala}},{label:"Eventos do sistema",value:"system",emoji:{id:c.emojis.infor}}];
+  const cfg=db.guild(guildId);return i.reply({...panels.notifyGuild(g.name,cfg),components:[new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("own:notify:type:"+guildId).setPlaceholder("Escolher categoria de notificação").addOptions(choices))],flags:eph});
  }
  if(i.isStringSelectMenu()&&i.customId.startsWith("own:notify:type:")){
   if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
   const guildId=i.customId.slice("own:notify:type:".length),type=i.values[0];if(!["purchase","room","system"].includes(type))return i.reply({content:"Tipo inválido.",flags:eph});
-  return i.reply({content:"Agora escolha o canal de texto para "+({purchase:"compras confirmadas",room:"salas criadas",system:"eventos do sistema"}[type])+".",components:[new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId("own:notify:channel:"+guildId+":"+type).setPlaceholder("Selecionar canal").setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1))],flags:eph});
+  return i.reply({content:"**"+({purchase:"🛒 COMPRAS CONFIRMADAS",room:"🎮 SALAS CRIADAS",system:"📋 EVENTOS DO SISTEMA"}[type])+"**\\nEscolha o canal de texto que receberá esses registros.",components:[new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId("own:notify:channel:"+guildId+":"+type).setPlaceholder("Selecionar canal de destino").setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1))],flags:eph});
  }
  if(i.isChannelSelectMenu()&&i.customId.startsWith("own:notify:channel:")){
   if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
@@ -87,7 +87,7 @@ async function handle(i){
   if(!g||!ch||ch.guildId!==guildId||!ch.isTextBased()||!["purchase","room","system"].includes(type))return i.reply({content:"Servidor ou canal inválido.",flags:eph});
   const key=type==="purchase"?"purchaseLogChannelId":type==="room"?"roomLogChannelId":"systemLogChannelId";
   db.update(s=>{s.guilds[guildId]={...db.guild(guildId),[key]:channelId}});
-  return i.reply({content:"Notificações de "+({purchase:"compras",room:"salas criadas",system:"sistema"}[type])+" configuradas em <#"+channelId+"> no servidor **"+g.name+"**.",flags:eph});
+  return i.reply({embeds:[new EmbedBuilder().setColor(0x13c8d4).setTitle("ZYPhor Salas • Notificações atualizadas").setDescription("**Servidor:** "+g.name+"\\n**Categoria:** "+({purchase:"Compras confirmadas",room:"Salas criadas",system:"Eventos do sistema"}[type])+"\\n**Canal:** <#"+channelId+">").setFooter({text:"Configuração salva no data.json"})],flags:eph});
  }
  if(i.isStringSelectMenu()&&i.customId==="own:publish:guild"){
   if(i.user.id!==c.ownerId)return i.reply({content:"Apenas o proprietário.",flags:eph});
