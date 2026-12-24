@@ -59,7 +59,6 @@ function room(r){
  return {embeds:[panel(title("sala","Painel da sua sala"),"Sala criada com sucesso! Aqui estão os dados e controles disponíveis para o criador.\n"+line,"ZYPhor Salas • Painel privado").addFields(
  {name:title("modo","MODO DE JOGO"),value:"**"+mode+"**",inline:true},
  {name:title("estatstica","STATUS"),value:r.status==="started"?"**Iniciada**":"**Aguardando início**",inline:true},
- {name:title("infor","ID INTERNO"),value:"`"+r.id+"`",inline:false},
  ...(r.roomCode?[{name:title("sala","CÓDIGO DA SALA"),value:"**"+r.roomCode+"**",inline:true}]:[]),
  ...(r.inviteLink?[{name:title("confirmar","LINK DE CONVITE"),value:r.inviteLink,inline:false}]:[])
  )],components:[
