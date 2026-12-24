@@ -31,16 +31,25 @@ async function handle(i){
    if(!id)throw Error("Resposta da Nix sem identificador de sala.");
    db.update(s=>{const a=s.users[i.user.id]||(s.users[i.user.id]={credits:0,purchased:0,used:0});if(a.credits<1)throw Error("Crédito indisponível.");a.credits--;a.used++;s.rooms[id]={id,ownerId:i.user.id,mode,guildId:i.guildId,status:"created",confirmations:[],createdAt:Date.now()}});
    const chId=db.guild(i.guildId).roomChannelId,ch=chId?await i.guild.channels.fetch(chId).catch(()=>null):i.channel;
-   if(ch?.isTextBased())await ch.send({embeds:[new EmbedBuilder().setColor(0x25292e).setTitle("ZYPhor Salas • Sala criada").setDescription("Criador: <@"+i.user.id+">\nModo: "+(mode==="gelo_infinito"?"1x1 • Gelo Infinito":"4x4")+"\nID: "+id+"\nSenha: "+(r.password||password)+"\n\nOs participantes devem confirmar para iniciar.")],components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("room:go:"+id).setLabel("GO").setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId("room:gg:"+id).setLabel("GG").setStyle(ButtonStyle.Secondary),new ButtonBuilder().setCustomId("room:g:"+id).setLabel("G").setStyle(ButtonStyle.Secondary),new ButtonBuilder().setCustomId("room:kick:"+id).setLabel("Expulsar").setStyle(ButtonStyle.Danger))]});
+   db.update(s=>{if(s.rooms[id])s.rooms[id].password=r.password||password});
+   if(ch?.isTextBased())await ch.send({embeds:[new EmbedBuilder().setColor(0x25292e).setTitle("ZYPhor Salas • Sala criada").setDescription("Criador: <@"+i.user.id+">\nModo: "+(mode==="gelo_infinito"?"1x1 • Gelo Infinito":"4x4")+"\nID: ||"+id+"||\n\nO painel de controle foi enviado em mensagem privada ao criador.")]});
    await utils.notify(i.client,i.guildId,"room","🆕 Sala criada\nCriador: "+i.user.tag+" (<@"+i.user.id+">)\nModo: "+mode+"\nID: "+id);await utils.log(i.client,i.guildId,"Sala "+id+" criada por "+i.user.tag+" ("+mode+").");
-   return i.editReply("Sala criada! ID: "+id+" • Senha: "+(r.password||password));
+   return i.editReply({content:"Sala criada com sucesso! Este painel é privado e somente você pode usar os controles.",...panels.room({...db.get().rooms[id],id})});
   }catch(e){console.error("[Nix]",e);return i.editReply("Falha ao criar sala: "+e.message)}
  }
  if(i.isButton()&&i.customId.startsWith("room:")){
   const parts=i.customId.split(":"),action=parts[1],id=parts.slice(2).join(":"),r=db.get().rooms[id];
   if(!r)return i.reply({content:"Sala não encontrada.",flags:eph});
+  if(i.user.id!==r.ownerId)return i.reply({content:"Somente quem criou esta sala pode usar o painel.",flags:eph});
+  if(action==="id")return i.reply({content:"ID da sala (toque e segure para copiar):\n`"+id+"`",flags:eph});
+  if(action==="password")return i.reply({content:"Senha da sala (toque e segure para copiar):\n`"+(r.password||"Não disponível")+"`",flags:eph});
+  if(action==="start"){
+   if(r.status==="started")return i.reply({content:"Esta sala já foi iniciada.",flags:eph});
+   await i.deferReply({flags:eph});
+   try{await nix.start(id);db.update(s=>{if(s.rooms[id]){s.rooms[id].status="started";s.rooms[id].startedAt=Date.now()}});await utils.log(i.client,r.guildId,"Sala "+id+" iniciada pelo criador "+i.user.tag+".");return i.editReply({content:"Solicitação de início enviada à Nix.",...panels.room(db.get().rooms[id])});}
+   catch(e){return i.editReply("A Nix não conseguiu iniciar a sala: "+e.message)}
+  }
   if(action==="kick"){
-   if(i.user.id!==r.ownerId)return i.reply({content:"Somente quem criou a sala pode expulsar.",flags:eph});
    const m=new ModalBuilder().setCustomId("room:kick:"+id).setTitle("Expulsar jogador");m.addComponents(modalText("uid","ID do jogador",""));return i.showModal(m);
   }
   if(["go","gg","g"].includes(action)){
